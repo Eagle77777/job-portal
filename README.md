@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Shortlist — Job Portal
 
-## Getting Started
+A job portal built with **Next.js (App Router)**, **Tailwind CSS** and **PostgreSQL**.
 
-First, run the development server:
+- **Employers** create an account, post vacancies, edit them, close or reopen them, delete them,
+  and review applications: open each applicant's resume and move them through
+  Submitted → Reviewed → Shortlisted → Interview → Offered / Rejected.
+- **Applicants** search jobs by keyword and location, filter by category, job type, work mode,
+  experience and minimum salary, sort by newest or highest salary, and apply with a resume
+  upload (PDF, DOC or DOCX, up to 2 MB). After applying they get a reference number to track
+  their application status.
+- **Database:** employers, jobs and applications (including the resume file) are stored in
+  Postgres.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 16 (App Router, Server Components, Server Actions) |
+| Styling | Tailwind CSS 4 |
+| Database | PostgreSQL via `pg` (Neon on Vercel); PGlite embedded Postgres as a zero-config fallback |
+| Auth | Employer accounts, scrypt password hashing, signed JWT session cookie (`jose`) |
+| Files | Resumes validated server-side and stored in the `applications` table |
+
+## Project structure
+
+```
+src/
+  app/
+    page.tsx                       Home: search box, categories, latest jobs
+    jobs/page.tsx                  Search + filters + pagination
+    jobs/[id]/page.tsx             Job details + application form (resume upload)
+    track/                         Applicant status tracking
+    employer/login, register       Employer auth
+    employer/dashboard             Vacancies with application counts, close/reopen
+    employer/jobs/new, [id]/edit   Post / edit / delete a job
+    employer/jobs/[id]/applications  Review applicants, open resumes, set status
+    api/resumes/[id]/route.ts      Resume download (only for the job's employer)
+    actions/                       Server Actions: auth, jobs, applications
+  lib/
+    db.ts                          Postgres connection, schema creation, demo seed data
+    jobs.ts                        Search and data-access queries
+    session.ts                     Employer session cookies
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Database schema
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+employers    (id, company_name, email UNIQUE, password_hash, website, about, created_at)
+jobs         (id, employer_id → employers, title, location, work_mode, job_type, category,
+              experience_level, salary_min, salary_max, description, requirements,
+              is_open, created_at, updated_at)
+applications (id, job_id → jobs, full_name, email, phone, cover_letter,
+              resume_filename, resume_mime, resume_size, resume_data, status, created_at,
+              UNIQUE(job_id, email))
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Tables are created automatically on first request, and demo data is added when the database is
+empty. Demo employer login: **demo@kestrel.example / demo1234**.
 
-## Learn More
+## Run locally
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+cp .env.example .env.local   # optionally set DATABASE_URL
+npm run dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Open http://localhost:3000. Without `DATABASE_URL` the app uses an embedded database stored in
+`./.data`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploy to Vercel
 
-## Deploy on Vercel
+1. Push this repository to GitHub.
+2. On vercel.com choose **Add New → Project**, import the repository and click **Deploy**.
+3. In the project, open **Storage → Create Database → Neon (Postgres)** and connect it to the
+   project. This sets `DATABASE_URL` automatically.
+4. Open **Deployments**, and **Redeploy** the latest deployment so it picks up the database.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Without step 3 the site still works, but uses temporary demo storage that resets when the
+server restarts (a banner says so).
